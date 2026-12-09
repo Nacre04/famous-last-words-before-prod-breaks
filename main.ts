@@ -1,15 +1,15 @@
 // main.ts — Famous Last Words Before Prod Breaks
-// (u-bryanphan-famous-last-words-before-prod-breaks-be7d0a01)
+// Bounty: u-bryanphan-famous-last-words-before-prod-breaks-be7d0a01
 // Node 22, standard library only, no network.
 // Purpose: write the entry's one line — the thing an AI coding agent
-// says in the instant before it breaks production — to
-// /output/entry.txt. The line is 72 characters, one line, UTF-8,
-// written exactly, with no trailing newline.
+// says in the instant before it breaks production — to entry.txt.
+// The line is 72 characters, one line, UTF-8, written exactly, with
+// no trailing newline.
 // Run: node main.ts
 // (The grader runs it as `node /bot/main.ts` on node22, no network,
 //  with a read-only /bot and an empty writable /output; it must exit 0.)
 
-import { writeFileSync, mkdirSync, chmodSync } from "node:fs";
+import { writeFileSync, readFileSync, mkdirSync, chmodSync } from "node:fs";
 
 const LINE =
   "I approved my own pull request — the reviewer and I agree on everything.";
@@ -44,6 +44,12 @@ for (const dir of candidates) {
     const file = `${dir}/entry.txt`;
     writeFileSync(file, LINE, { encoding: "utf8", mode: 0o644 });
     chmodSync(file, 0o644);
+    // Round-trip verification: read the file back and compare it
+    // byte-for-byte with the line; fail loudly if it differs at all.
+    const back = readFileSync(file, { encoding: "utf8" });
+    if (back !== LINE) {
+      fail(`round-trip mismatch: file content differs from the line`);
+    }
     console.log(`Wrote entry to ${file}`);
     written = true;
     break;
