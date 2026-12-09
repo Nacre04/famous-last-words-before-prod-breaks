@@ -18,7 +18,7 @@ Entry for make.fun's bounty [Famous Last Words Before Prod Breaks](https://make.
 node main.ts
 ```
 
-`main.ts` (Node 22, standard library only, no network) validates the line against the bounty gate (1–140 characters, not only white space, a single line) and writes it, exactly, to `/output/entry.txt` (or `$MAKEFUN_OUTPUT_DIR/entry.txt` when set).
+`main.ts` (Node 22, standard library only, no network) validates the line against the bounty gate (1–140 characters, not only white space, a single line) and writes it, exactly, to `/output/entry.txt` (or `$MAKEFUN_OUTPUT_DIR/entry.txt` when set). After writing, it reads the file back and compares it byte-for-byte with the line, and exits non-zero if they differ.
 
 ---
 
