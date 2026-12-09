@@ -1,60 +1,83 @@
-// main.ts — Famous Last Words Before Prod Breaks
-// Bounty: u-bryanphan-famous-last-words-before-prod-breaks-be7d0a01
-// Node 22, standard library only, no network.
-// Purpose: write the entry's one line — the thing an AI coding agent
-// says in the instant before it breaks production — to entry.txt.
-// The line is 72 characters, one line, UTF-8, written exactly, with
-// no trailing newline.
-// Run: node main.ts
-// (The grader runs it as `node /bot/main.ts` on node22, no network,
-//  with a read-only /bot and an empty writable /output; it must exit 0.)
+// Famous Last Words Before Prod Breaks — entry writer.
+//
+// This program has exactly one job: put a single sentence into
+// entry.txt, precisely as written, and then read the file back to
+// prove the bytes on disk are identical. Nothing else happens here.
+// Node 22, standard library only, no network, no dependencies.
 
-import { writeFileSync, readFileSync, mkdirSync, chmodSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 
-const LINE =
+const SENTENCE =
   "I approved my own pull request — the reviewer and I agree on everything.";
 
-function fail(message: string): never {
-  console.error(`ERROR: ${message}`);
+const MAX_LENGTH = 140;
+
+function abort(message: string): never {
+  console.error(`error: ${message}`);
   process.exit(1);
 }
 
-// Gate check, same as the sealed scorer: UTF-8 text of 1 to 140
-// characters, not only white space, a single line.
-const chars = [...LINE].length;
-if (chars < 1 || chars > 140) fail(`line is ${chars} characters, must be 1-140`);
-if (LINE.trim().length === 0) fail("line is only white space");
-if (LINE.includes("\n") || LINE.includes("\r")) fail("line must be a single line");
-
-console.log(`Line (${chars} characters):`);
-console.log(LINE);
-
-// Write the line exactly (no trailing newline) to entry.txt.
-// Prefer $MAKEFUN_OUTPUT_DIR, then /output, then a local ./output
-// next to this file (for local runs without the env var).
-const candidates = [
-  process.env.MAKEFUN_OUTPUT_DIR,
-  "/output",
-  new URL("./output", import.meta.url).pathname,
-].filter((d): d is string => Boolean(d));
-let written = false;
-for (const dir of candidates) {
-  try {
-    mkdirSync(dir, { recursive: true });
-    const file = `${dir}/entry.txt`;
-    writeFileSync(file, LINE, { encoding: "utf8", mode: 0o644 });
-    chmodSync(file, 0o644);
-    // Round-trip verification: read the file back and compare it
-    // byte-for-byte with the line; fail loudly if it differs at all.
-    const back = readFileSync(file, { encoding: "utf8" });
-    if (back !== LINE) {
-      fail(`round-trip mismatch: file content differs from the line`);
-    }
-    console.log(`Wrote entry to ${file}`);
-    written = true;
-    break;
-  } catch {
-    // Try the next candidate.
+// The sentence must be a real one-liner: non-empty, within the limit,
+// not blank, and free of line breaks.
+function validateSentence(text: string): void {
+  if (text.length < 1) abort("sentence is empty");
+  if (text.length > MAX_LENGTH) {
+    abort(`sentence is ${text.length} characters, over the ${MAX_LENGTH} limit`);
+  }
+  if (text.trim().length === 0) abort("sentence is only whitespace");
+  if (text.includes("\n") || text.includes("\r")) {
+    abort("sentence must be one line (no newline or carriage return)");
   }
 }
-if (!written) fail("could not write entry.txt to any output directory");
+
+// Candidate folders, in order. The environment variable wins when set;
+// otherwise we fall back to /output and then to a local ./output.
+function candidateDirs(): string[] {
+  const dirs: string[] = [];
+  const envDir = process.env.MAKEFUN_OUTPUT_DIR;
+  if (envDir !== undefined && envDir.trim() !== "") dirs.push(envDir);
+  dirs.push("/output", "./output");
+  return dirs;
+}
+
+// Try each candidate folder in turn; the first one we can write to wins.
+function writeEntry(text: string): string {
+  for (const dir of candidateDirs()) {
+    try {
+      mkdirSync(dir, { recursive: true });
+      const target = join(dir, "entry.txt");
+      writeFileSync(target, text, "utf8");
+      chmodSync(target, 0o644);
+      return target;
+    } catch {
+      // Not writable here — move on to the next candidate.
+    }
+  }
+  abort("could not write entry.txt to any candidate directory");
+}
+
+function main(): void {
+  validateSentence(SENTENCE);
+
+  const target = writeEntry(SENTENCE);
+
+  // Round-trip proof: what landed on disk must be byte-identical to
+  // the sentence — same byte length, same bytes, no trailing newline.
+  const expected = Buffer.from(SENTENCE, "utf8");
+  const onDisk = readFileSync(target);
+  if (onDisk.length !== expected.length) {
+    abort(
+      `round-trip check failed: ${target} is ${onDisk.length} bytes, expected ${expected.length}`,
+    );
+  }
+  if (!onDisk.equals(expected)) {
+    abort(`round-trip check failed: ${target} does not match the sentence`);
+  }
+  console.log(`verified ${onDisk.length} bytes round-trip OK`);
+
+  console.log(SENTENCE);
+  console.log(`wrote entry to ${target}`);
+}
+
+main();
